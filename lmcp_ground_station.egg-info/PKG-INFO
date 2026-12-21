@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: lmcp-ground-station
+Version: 0.1.0
+Summary: Offline local web backend for the LMCP ground station
+Requires-Python: >=3.10
+Requires-Dist: fastapi<1.0,>=0.115
+Requires-Dist: pyserial<4.0,>=3.5
+Requires-Dist: uvicorn[standard]<1.0,>=0.30
