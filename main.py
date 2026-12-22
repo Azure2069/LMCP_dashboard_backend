@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .api.routes import router as http_router
 from .api.websocket import router as websocket_router
@@ -34,6 +35,12 @@ def create_app() -> FastAPI:
     )
     app.state.serial_manager = serial_manager
     app.state.health_monitor = health_monitor
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^http://(?:localhost|127\.0\.0\.1)(?::\d+)?$",
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type"],
+    )
     app.include_router(http_router)
     app.include_router(websocket_router)
     return app

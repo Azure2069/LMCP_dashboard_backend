@@ -24,41 +24,41 @@ class SerialLink:
     WRITE_CHUNK_PAUSE_SECONDS = 0.02
     MAX_LINE_BYTES = 4096
 
-    def __init__(this, port: str) -> None:
-        this.port = port
-        this._connection = serial.Serial()
-        this._connection.port = port
-        this._connection.baudrate = this.BAUDRATE
-        this._connection.timeout = this.READ_TIMEOUT_SECONDS
-        this._connection.write_timeout = this.WRITE_TIMEOUT_SECONDS
-        this._connection.open()
+    def __init__(self, port: str) -> None:
+        self.port = port
+        self._connection = serial.Serial()
+        self._connection.port = port
+        self._connection.baudrate = self.BAUDRATE
+        self._connection.timeout = self.READ_TIMEOUT_SECONDS
+        self._connection.write_timeout = self.WRITE_TIMEOUT_SECONDS
+        self._connection.open()
 
         # ESP32 USB serial lines can reset the board. Match the LMCP host tool's
         # order: lower RTS first, then DTR.
         for line in ("rts", "dtr"):
             try:
-                setattr(this._connection, line, False)
+                setattr(self._connection, line, False)
             except (serial.SerialException, OSError, ValueError):
                 # Some USB serial adapters do not expose these control lines.
                 pass
 
-        this._lines: Queue[Optional[str]] = Queue()
-        this._stop_reader = Event()
-        this._write_lock = Lock()
-        this._error: Optional[BaseException] = None
-        this._reader = Thread(target=this._read_loop, name="lmcp-serial-reader", daemon=True)
-        this._reader.start()
+        self._lines: Queue[Optional[str]] = Queue()
+        self._stop_reader = Event()
+        self._write_lock = Lock()
+        self._error: Optional[BaseException] = None
+        self._reader = Thread(target=self._read_loop, name="lmcp-serial-reader", daemon=True)
+        self._reader.start()
 
     @property
-    def error(this) -> Optional[BaseException]:
+    def error(self) -> Optional[BaseException]:
         """The serial read error, if the reader stopped because of one."""
-        return this._error
+        return self._error
 
     @property
-    def is_open(this) -> bool:
-        return this._connection.is_open
+    def is_open(self) -> bool:
+        return self._connection.is_open
 
-    def send_line(this, line: str) -> None:
+    def send_line(self, line: str) -> None:
         """Write one ASCII command line to the board."""
         if not line or "\n" in line or "\r" in line:
             raise ValueError("expected one non-empty line without a line ending")
@@ -67,42 +67,42 @@ class SerialLink:
         except UnicodeEncodeError as error:
             raise ValueError("LMCP serial commands must contain ASCII text") from error
 
-        with this._write_lock:
-            if not this._connection.is_open:
+        with self._write_lock:
+            if not self._connection.is_open:
                 raise RuntimeError("the LMCP serial port is closed")
             try:
-                for offset in range(0, len(data), this.WRITE_CHUNK_BYTES):
+                for offset in range(0, len(data), self.WRITE_CHUNK_BYTES):
                     if offset:
-                        time.sleep(this.WRITE_CHUNK_PAUSE_SECONDS)
-                    this._connection.write(data[offset:offset + this.WRITE_CHUNK_BYTES])
+                        time.sleep(self.WRITE_CHUNK_PAUSE_SECONDS)
+                    self._connection.write(data[offset:offset + self.WRITE_CHUNK_BYTES])
             except (serial.SerialException, OSError) as error:
-                this._error = error
+                self._error = error
                 raise
 
-    def read_line(this, timeout: Optional[float] = None) -> Optional[str]:
+    def read_line(self, timeout: Optional[float] = None) -> Optional[str]:
         """Return the next decoded line, or ``None`` if no line arrives in time.
 
         A ``None`` value can also be received after the reader stops; inspect
         :attr:`error` and :attr:`is_open` to distinguish that from a timeout.
         """
         try:
-            return this._lines.get(timeout=timeout)
+            return self._lines.get(timeout=timeout)
         except Empty:
             return None
 
-    def close(this) -> None:
+    def close(self) -> None:
         """Stop the reader and close the serial port."""
-        this._stop_reader.set()
-        if this._connection.is_open:
-            this._connection.close()
-        if this._reader.is_alive() and current_thread() is not this._reader:
-            this._reader.join(timeout=1)
+        self._stop_reader.set()
+        if self._connection.is_open:
+            self._connection.close()
+        if self._reader.is_alive() and current_thread() is not self._reader:
+            self._reader.join(timeout=1)
 
-    def _read_loop(this) -> None:
+    def _read_loop(self) -> None:
         buffer = bytearray()
         try:
-            while not this._stop_reader.is_set():
-                chunk = this._connection.read(256)
+            while not self._stop_reader.is_set():
+                chunk = self._connection.read(256)
                 if not chunk:
                     continue
                 buffer.extend(chunk)
@@ -110,23 +110,23 @@ class SerialLink:
                 while True:
                     newline = buffer.find(b"\n")
                     if newline < 0:
-                        if len(buffer) > this.MAX_LINE_BYTES:
+                        if len(buffer) > self.MAX_LINE_BYTES:
                             # Discard an oversized unterminated line so a
                             # corrupted stream cannot grow memory indefinitely.
                             buffer.clear()
                         break
                     raw_line = bytes(buffer[:newline])
                     del buffer[:newline + 1]
-                    if len(raw_line) <= this.MAX_LINE_BYTES:
-                        this._lines.put(raw_line.decode("ascii", errors="replace").strip())
+                    if len(raw_line) <= self.MAX_LINE_BYTES:
+                        self._lines.put(raw_line.decode("ascii", errors="replace").strip())
         except (serial.SerialException, OSError) as error:
-            if not this._stop_reader.is_set():
-                this._error = error
+            if not self._stop_reader.is_set():
+                self._error = error
         finally:
-            this._lines.put(None)
+            self._lines.put(None)
 
-    def __enter__(this) -> SerialLink:
-        return this
+    def __enter__(self) -> SerialLink:
+        return self
 
-    def __exit__(this, *_: object) -> None:
-        this.close()
+    def __exit__(self, *_: object) -> None:
+        self.close()
